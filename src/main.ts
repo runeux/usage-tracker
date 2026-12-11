@@ -5,7 +5,11 @@ import { loadConfig, POLL_SECONDS } from "./config";
 import { deliverPending } from "./delivery";
 import { nextPollAt, reconcile } from "./detect";
 import { DeviceLogin } from "./login";
-import { CodexProvider, readAnnouncements } from "./provider";
+import {
+  CodexProvider,
+  readAnnouncements,
+  readAnnouncementText,
+} from "./provider";
 import { Store } from "./store";
 import { createTelegram } from "./telegram";
 
@@ -92,7 +96,12 @@ async function checkUsage(): Promise<void> {
 async function pollAnnouncements(): Promise<void> {
   const now = Date.now() / 1000;
   try {
-    store.recordAnnouncements(await readAnnouncements(), channelIds, now);
+    await store.recordAnnouncements(
+      await readAnnouncements(),
+      channelIds,
+      now,
+      readAnnouncementText,
+    );
     store.health("tokenusage.dev", true, channelIds, now);
     console.log(JSON.stringify({ event: "announcements_checked" }));
   } catch {

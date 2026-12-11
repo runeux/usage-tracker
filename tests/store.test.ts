@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -107,26 +107,27 @@ describe("persistent delivery", () => {
     ]);
     second.close();
   });
-  test("old announcements are baselined; new posts are sent once", () => {
+  test("only new announcements fetch their text and are queued once", async () => {
     const store = new Store(":memory:");
     store.set("started_at", "100");
-    store.recordAnnouncements(
-      [{ ...post, postedAt: new Date(99_000).toISOString() }],
-      ["telegram"],
-      200,
-    );
+    const readText = mock(async (_id: string) => "the reset is live");
+    const old = { ...post, postedAt: new Date(99_000).toISOString() };
+    const fresh = {
+      ...post,
+      postId: "2",
+      postedAt: new Date(101_000).toISOString(),
+    };
+    await store.recordAnnouncements([old], ["telegram"], 200, readText);
     expect(store.pending(200)).toHaveLength(0);
-    store.recordAnnouncements(
-      [{ ...post, postId: "2", postedAt: new Date(101_000).toISOString() }],
-      ["telegram"],
-      200,
+    await store.recordAnnouncements([old, fresh], ["telegram"], 200, readText);
+    await store.recordAnnouncements([fresh], ["telegram"], 300, readText);
+    expect(readText.mock.calls).toEqual([["2"]]);
+    const pending = store.pending(300);
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.event_id).toBe("announcement:2");
+    expect(pending[0]?.text).toContain(
+      "<blockquote>the reset is live</blockquote>",
     );
-    store.recordAnnouncements(
-      [{ ...post, postId: "2", postedAt: new Date(101_000).toISOString() }],
-      ["telegram"],
-      300,
-    );
-    expect(store.pending(300)).toHaveLength(1);
     store.close();
   });
   test("repeated source errors produce one incident and one recovery", () => {

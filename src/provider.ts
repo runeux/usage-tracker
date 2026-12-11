@@ -100,3 +100,25 @@ export async function readAnnouncements(): Promise<Announcement[]> {
     .object({ resets: z.array(announcementSchema) })
     .parse(await response.json()).resets;
 }
+
+const announcementTextSchema = z.object({
+  code: z.literal(200),
+  status: z.object({ id: z.string(), text: z.string() }),
+});
+
+export async function readAnnouncementText(
+  postId: string,
+): Promise<string | null> {
+  try {
+    const response = await fetch(
+      `https://api.fxtwitter.com/2/status/${encodeURIComponent(postId)}`,
+      { signal: AbortSignal.timeout(8_000) },
+    );
+    if (!response.ok) return null;
+    const post = announcementTextSchema.safeParse(await response.json());
+    if (!post.success || post.data.status.id !== postId) return null;
+    return post.data.status.text.trim() || null;
+  } catch {
+    return null;
+  }
+}

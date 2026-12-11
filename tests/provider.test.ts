@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { CodexAuthError } from "../src/auth";
-import { CodexProvider, SourceError } from "../src/provider";
+import {
+  CodexProvider,
+  readAnnouncementText,
+  SourceError,
+} from "../src/provider";
 
 afterEach(() => mock.restore());
 const usage = {
@@ -72,5 +76,33 @@ describe("authorization failures", () => {
       new Response(null, { status: 503 }),
     );
     await expect(provider.read()).rejects.toBeInstanceOf(SourceError);
+  });
+});
+
+describe("reset announcement text", () => {
+  test("reads the complete text from the matching public post", async () => {
+    const text = "the reset is live\n\nmore at https://example.com";
+    const request = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ code: 200, status: { id: "123", text } }),
+    );
+    expect(await readAnnouncementText("123")).toBe(text);
+    expect(request.mock.calls[0]?.[0]).toBe(
+      "https://api.fxtwitter.com/2/status/123",
+    );
+  });
+
+  test("unavailable or mismatched content falls back to the original link", async () => {
+    spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new Error("network unavailable"))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(
+        Response.json({
+          code: 200,
+          status: { id: "456", text: "different post" },
+        }),
+      );
+    expect(await readAnnouncementText("123")).toBeNull();
+    expect(await readAnnouncementText("123")).toBeNull();
+    expect(await readAnnouncementText("123")).toBeNull();
   });
 });

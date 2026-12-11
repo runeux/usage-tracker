@@ -32,7 +32,7 @@ SOFTWARE.
 
 Reset announcement data: https://tokenusage.dev/resets
 
-The bot retains the visible source link in each forwarded public announcement. A source classification is not evidence that the account received a reset. Upstream coverage is limited to the monitor's recorded reset-related posts.
+The bot links to the original X post in each announcement sent to the owner's private chat and retrieves its text through the public [FxEmbed API](https://docs.fxembed.com/api/twitter/operations/2statusid/). When redisplaying reset data to others, include [Data: tokenusage.dev](https://tokenusage.dev/resets) in the same message or screen. Upstream coverage is limited to the monitor's recorded reset-related posts.
 
 ## OpenAI Codex CLI
 

@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
+import { announcementMessages } from "./announcements";
 import { escapeHtml } from "./messages";
 import {
   type Announcement,
@@ -95,12 +96,27 @@ export class Store {
     this.db.transaction(() => this.enqueue(events, channels, now))();
   }
 
-  recordAnnouncements(
+  async recordAnnouncements(
     posts: Announcement[],
     channels: string[],
     now: number,
-  ): void {
+    readText: (postId: string) => Promise<string | null>,
+  ): Promise<void> {
     const startedAt = Number(this.get("started_at"));
+    const seen = this.db.query("SELECT 1 FROM announcements WHERE id = ?");
+    const newPosts = posts.filter(
+      (post) =>
+        Date.parse(post.postedAt) / 1000 >= startedAt &&
+        seen.get(post.postId) === null,
+    );
+    const texts = new Map(
+      await Promise.all(
+        newPosts.map(
+          async ({ postId }) => [postId, await readText(postId)] as const,
+        ),
+      ),
+    );
+
     this.db.transaction(() => {
       for (const post of [...posts].sort((a, b) =>
         a.postedAt.localeCompare(b.postedAt),
@@ -114,17 +130,17 @@ export class Store {
           Date.parse(post.postedAt) / 1000 < startedAt
         )
           continue;
-        this.enqueue(
-          [
-            {
-              id: `announcement:${post.postId}`,
-              kind: "announcement",
-              text: `<a href="${escapeHtml(post.url)}">codex reset announcement</a>${post.resetType ? ` – ${post.resetType}` : ""} · <a href="https://tokenusage.dev/resets">tokenusage.dev</a>`,
-            },
-          ],
-          channels,
-          now,
+        const id = `announcement:${post.postId}`;
+        const messages = announcementMessages(
+          post,
+          texts.get(post.postId) ?? null,
         );
+        const events = messages.map((text, index) => ({
+          id: index === 0 ? id : `${id}:${index + 1}`,
+          kind: "announcement",
+          text,
+        }));
+        this.enqueue(events, channels, now);
       }
     })();
   }
